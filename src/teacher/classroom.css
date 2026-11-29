@@ -1,0 +1,28 @@
+.cc-entry { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding: 16px 18px; }
+.cc-entry h2 { font-size: 1.02rem; font-weight: 680; }
+.cc-entry p, .cc-frame-head small, .cc-file span { color: var(--t-muted); font-size: .76rem; font-weight: 400; line-height: 1.45; }
+.ts-dialog:has(.cc-body) { width: min(600px, calc(100vw - 28px)); }
+.cc-body { display: grid; gap: 12px; }
+.cc-sources { border: 1px solid var(--t-line); border-radius: 9px; padding: 12px; }
+.cc-sources .ts-consent { margin: 0 0 7px; font-size: .8rem; }
+.cc-sources .ts-btn { margin: 3px 0 10px; }
+.cc-file { display: block; border-top: 1px solid var(--t-line); padding-top: 8px; font-size: .85rem; font-weight: 650; }
+.cc-file span { margin-left: 5px; }
+.cc-file input { display: block; width: 100%; font: inherit; font-weight: 400; font-size: .78rem; margin-top: 6px; }
+.cc-file input::file-selector-button { border: 1px solid var(--t-line); border-radius: 5px; background: var(--t-soft); color: var(--t-ink); padding: 5px 7px; margin-right: 7px; cursor: pointer; }
+.cc-video { width: 100%; max-height: 285px; background: #192e2b; border-radius: 8px; }
+.cc-video[hidden] { display: none; }
+.cc-actions, .cc-live, .cc-frame-head { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.cc-actions:empty { display: none; }
+.cc-live { color: var(--t-teal); font-size: .77rem; font-weight: 630; }
+.cc-live i { width: 7px; height: 7px; background: currentColor; border-radius: 50%; }
+.cc-frame-head { justify-content: space-between; border-top: 1px solid var(--t-line); padding-top: 12px; }
+.cc-frame-head h3 { font-size: .9rem; font-weight: 660; margin: 0; }
+.cc-frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cc-thumb { display: grid; width: 100%; text-align: left; background: var(--t-paper); color: var(--t-ink); overflow: hidden; padding: 0; border: 1px solid var(--t-line); border-radius: 7px; font-size: .71rem; }
+.cc-thumb img { width: 100%; aspect-ratio: 16/9; object-fit: contain; background: #182521; }
+.cc-thumb span { padding: 4px 6px; }
+.cc-thumb[aria-pressed="true"] { outline: 2px solid var(--t-teal); }
+.cc-frame-view { margin: 0; }
+.cc-frame-view img { width: 100%; max-height: 330px; object-fit: contain; background: #182521; border-radius: 7px; }
+.cc-frame-view figcaption { color: var(--t-muted); font-size: .77rem; margin: 4px 0; }

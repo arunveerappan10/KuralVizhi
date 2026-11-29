@@ -1,0 +1,57 @@
+name: Docker Compose validation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: kuralvizhi-${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_DISABLE_ENV_FILE: "true"
+      TEST_BASE_URL: http://127.0.0.1:3000
+      SMOKE_LESSON_ID: ci-check-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build and start the key-free application
+        run: |
+          test ! -e .env
+          docker compose version
+          docker compose config --quiet
+          docker compose up --build --detach --wait --wait-timeout 180
+
+      - name: Check HTTP health, production assets and lesson publishing on port 3000
+        run: node tests/docker-http-smoke.mjs publish
+
+      - name: Verify that the actual application renders in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser-tools" --no-save --no-audit --no-fund playwright@1.61.1
+          "$RUNNER_TEMP/browser-tools/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser-tools/node_modules/playwright" node tests/student-browser.mjs
+
+      - name: Recreate the container and verify its named volume
+        run: |
+          docker compose up --force-recreate --detach --wait --wait-timeout 180
+          node tests/docker-http-smoke.mjs restore
+
+      - name: Capture service state and container logs on failure
+        if: failure()
+        run: |
+          docker compose ps --all || true
+          docker compose logs --no-color --timestamps
+
+      - name: Stop services and remove the test volume
+        if: always()
+        run: docker compose down --volumes --remove-orphans
