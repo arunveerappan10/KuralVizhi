@@ -196,7 +196,7 @@ export default function TeacherStudio({ onOpenStudent }: { onOpenStudent: (id: s
           <p className="ts-hint">Voice capture is unavailable in this browser. Type your explanation below.</p>}
         {capture.notice && <p className="ts-inline-notice" role="status">{capture.notice}</p>}
         <label className="ts-transcript-label" htmlFor="ts-transcript">Explanation transcript<span>{lesson.language === "ta" ? "TA" : "EN"}</span></label>
-        <textarea id="ts-transcript" maxLength={4000} disabled={locked || historical} value={capture.transcript} placeholder={lesson.language === "ta" ? "உங்கள் விளக்கத்தை உள்ளிடவும்…" : "Type here or capture your voice…"} onChange={e => capture.editTranscript(e.target.value)}/>
+        <textarea id="ts-transcript" maxLength={4000} disabled={locked || historical} value={capture.transcript} placeholder={lesson.language === "ta" ? "உங்கள் விளக்கத்தைப் பேசுங்கள் அல்லது உள்ளிடவும்…" : "Capture your voice, or type your explanation here…"} onChange={e => capture.editTranscript(e.target.value)}/>
         <p className="ts-hint">{historical ? "Return to the live board to capture an explanation." : "Point at the relevant object while speaking or typing."}</p>
         {capture.audioUrl && <audio controls src={capture.audioUrl} aria-label="Preview recorded explanation"/>}
         <div className="ts-add-capture"><button className="ts-btn ts-primary" disabled={locked || historical || !capture.transcript.trim() || captureBusy} onClick={saveExplanation}><Plus size={16}/>Add explanation</button>

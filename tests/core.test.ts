@@ -171,3 +171,78 @@ test('unsupported questions provide no fabricated answer, including one with par
   for (const text of ['', 'What is the capital of Japan?', 'Why did the teacher subtract eleven?', 'தமிழ்நாட்டின் தலைநகரம் எது?'])
     assert.equal(askQuestion(lesson, { text, language: 'en' }), null, text)
 })
+
+test('identical instructions follow different gestures in an authored four-term equation', () => {
+  const coefficient = { ...seven, id: 'coefficient', label: '4', x: 20 }
+  const variable: BoardObject = { ...seven, id: 'variable', label: 'x +', type: 'equation', x: 65 }
+  const right: BoardObject = { ...seven, id: 'right-side', label: '= 23', type: 'equation', x: 170 }
+  const original = appendSnapshot(createLesson('Balancing four x', 'Algebra'),
+    [coefficient, variable, seven, right], 500, '4x + 7 = 23')
+  const prompt = { ...move, text: 'Move this number to the other side.' }
+  const noGesture = bindSegment(original, prompt)
+  assert.equal(noGesture.objectId, null)
+  assert.equal(noGesture.status, 'unresolved')
+  const first = addSegment({ ...original, pointerEvents: [point(6050, 120, seven.id)] }, prompt)
+  const second = addSegment({ ...first, pointerEvents: [...first.pointerEvents, point(12050, 40)] },
+    { ...prompt, id: 's2', start: 12000, end: 13000 })
+  assert.deepEqual(second.bindings.map(link => link.objectId), [seven.id, coefficient.id])
+  const published = { ...appendSnapshot(second, [], 18000, 'Board cleared'), published: true }
+  const ask = (text: string) => askQuestion(published, { text, language: 'en', snapshotId: published.snapshots.at(-1)!.id })
+  assert.equal(ask('Which number was moved?'), null, 'Two different objects fit this question')
+  for (const [target, start] of [[seven, 6000], [coefficient, 12000]] as const) {
+    const evidence = ask('Show where ' + target.label + ' was moved')
+    assert.ok(evidence)
+    assert.equal(evidence.originalText, prompt.text)
+    assert.equal(evidence.at, start)
+    assert.equal(evidence.objectId, target.id)
+    assert.equal(evidence.snapshotId, original.snapshots[1].id)
+    assert.equal(getSnapshotAt(published, evidence.at).objects.find(o => o.id === target.id)?.label, target.label)
+  }
+})
+
+test('history shortcuts respect the question subject and reject unsupported extra terms', () => {
+  const [algebra, geometry] = createDemoLessons()
+  for (const text of [
+    'Why subtract 10 from both sides?', 'Why subtract seven from both sides of a photosynthesis experiment?',
+    'Who invented the equation in the previous step?', 'What was the weather in the previous step?',
+    'Show me the original diagram.', 'What was the original equation 3x − 7 = 22?',
+    'Was the equation 3x + 22 = 7?',
+  ]) assert.equal(askQuestion(algebra, { text, language: 'en', snapshotId: 'linear-solution' }), null, text)
+  assert.equal(askQuestion(geometry, { text: 'Show me the original equation.', language: 'en' }), null)
+  assert.equal(askQuestion(geometry, { text: 'Show me the original diagram.', language: 'en' })?.segmentId, 'geo-intro')
+})
+
+test('an English article alone cannot confirm a reference to the geometry vertex A', () => {
+  const [, lesson] = createDemoLessons()
+  const noGestures = { ...lesson, pointerEvents: [] }
+  assert.equal(bindSegment(noGestures, { ...move, text: 'Take a short break.' }).objectId, null)
+  assert.equal(bindSegment(noGestures, { ...move, text: 'Start at vertex A.' }).objectId, 'geo-a')
+})
+
+test('natural spoken phrasings in English and Tamil retrieve the same evidence as the scripted questions', () => {
+  const [algebra, geometry] = createDemoLessons()
+  const cases: [Lesson, string, 'en' | 'ta', string][] = [
+    [algebra, 'So why did the teacher subtract seven', 'en', 'linear-seven'],
+    [algebra, "Why did ma'am subtract seven", 'en', 'linear-seven'],
+    [algebra, 'why did she subtract seven there', 'en', 'linear-seven'],
+    [algebra, 'why we are subtracting 7', 'en', 'linear-seven'],
+    [algebra, 'which number got moved', 'en', 'linear-seven'],
+    [algebra, 'டீச்சர் ஏன் ஏழை கழிச்சாங்க', 'ta', 'linear-seven'],
+    [geometry, 'which one is the hypotenuse', 'en', 'geo-hypotenuse'],
+    [geometry, 'கர்ணம் எது சொல்லுங்க', 'ta', 'geo-hypotenuse'],
+  ]
+  for (const [lesson, text, language, objectId] of cases)
+    assert.equal(askQuestion(lesson, { text, language })?.objectId, objectId, text)
+  for (const text of ['what did we do before this', 'what happened before this', 'இதற்கு முன் என்ன நடந்தது'])
+    assert.equal(askQuestion(algebra, { text, language: 'en', snapshotId: 'linear-subtract' })?.snapshotId, 'linear-original', text)
+  assert.equal(askQuestion(algebra, { text: 'what did we do before this', language: 'en', snapshotId: 'linear-original' }), null)
+})
+
+test('spoken fillers never unlock evidence for unrelated or altered questions', () => {
+  const [algebra, geometry] = createDemoLessons()
+  for (const text of [
+    'So okay what is the capital of Japan', 'Why did she subtract eleven there', 'Umm which one is the photosynthesis step',
+    'டீச்சர் தமிழ்நாட்டின் தலைநகரம் எது சொல்லுங்க', 'what did we do before lunch',
+  ]) assert.equal(askQuestion(algebra, { text, language: 'en', snapshotId: 'linear-solution' }), null, text)
+  assert.equal(askQuestion(geometry, { text: 'which one is the longest river', language: 'en' }), null)
+})

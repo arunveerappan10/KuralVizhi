@@ -1,32 +1,36 @@
-import { containsPhrase, normalize, previousStep } from './matching.ts'
+import { containsPhrase, isPreviousBoardQuestion, normalize } from './matching.ts'
 import type { EvidenceReference, Lesson, SemanticBinding, SpeechSegment, StudentQuestion } from './models'
 
 const commonWords = new Set(
   ('a an the how why what which where who did do does is was were are to by on ' +
    'this that at in of as from for and me show please tell teacher explain can you i my ' +
-   'lesson about give happens happened happens எது என்ன எப்படி ஏன் எந்த எங்கே ஆசிரியர் கூறுங்கள்').split(' '),
+   'lesson about give happens happened happens எது என்ன எப்படி ஏன் எந்த எங்கே ஆசிரியர் கூறுங்கள் ' +
+   // Spoken questions carry fillers and pronouns that never identify evidence.
+   'so okay ok um umm uh hmm yeah actually basically just again there here now then really exactly kindly ' +
+   'she he they we us our it its got get gets would could should will be been has have had ' +
+   'mam ma am sir miss madam mean means meant know ' +
+   'டீச்சர் மிஸ் சார் சொல்லுங்க சொல்லுங்கள் சொல்லு சொல்லவும் கொஞ்சம் தயவுசெய்து ப்ளீஸ் சரி ஓகே ' +
+   'இந்த அந்த இது அது இங்கே அங்கே').split(' '),
 )
 
-function terms(text: string): Set<string> {
-  return new Set(normalize(text).split(' ').filter(word => word && !commonWords.has(word))
+function terms(normalized: string): Set<string> {
+  return new Set(normalized.split(' ').filter(word => word && !commonWords.has(word))
     .map(word => {
-      if (/subtract(?:ed|ing|ion)?$/.test(word)) return 'subtract'
+      // Formal and spoken Tamil forms of "subtract" (கழித்தார், கழிச்சாங்க) share this stem.
+      if (/subtract(?:ed|ing|ion)?$/.test(word) || /^கழி/u.test(word)) return 'subtract'
       if (/mov(?:e|ed|ing)$/.test(word)) return 'move'
       if (/divid(?:e|ed|ing)$/.test(word)) return 'divide'
       return word
     }))
 }
 
-function matchScore(query: string, words: Set<string>, value: string): number {
+function matchScore(query: string, words: Set<string>, expressions: string[], value: string): number {
   const normalized = normalize(value)
   if (query === normalized) return 1
-  const indexed = terms(value)
-  let hits = 0
-  for (const word of words) if (indexed.has(word)) hits++
-  if (!hits || !words.size) return 0
-  const coverage = hits / words.size
-  const specificity = hits / Math.max(1, indexed.size)
-  return coverage * (0.76 + 0.24 * specificity)
+  if (!words.size || expressions.some(expression => !containsPhrase(normalized, expression))) return 0
+  const indexed = terms(normalized)
+  for (const word of words) if (!indexed.has(word)) return 0
+  return 0.76 + 0.24 * words.size / indexed.size
 }
 
 interface Captured {
@@ -59,39 +63,58 @@ function reference(record: Captured | undefined, question: StudentQuestion): Evi
 }
 
 export function askQuestion(lesson: Lesson, question: StudentQuestion): EvidenceReference | null {
-  const query = normalize(question.text)
-  const words = terms(question.text)
+  // "Which one" is a spoken pronoun, not the number 1.
+  const query = normalize(question.text.replace(/\b(which|this|that) one\b/giu, '$1'))
   if (!query) return null
   const records = capturedEvidence(lesson)
-  if (previousStep(query)) {
+  if (isPreviousBoardQuestion(query)) {
     const index = question.snapshotId
       ? lesson.snapshots.findIndex(snapshot => snapshot.id === question.snapshotId)
       : lesson.snapshots.length - 1
     return reference(index > 0
       ? records.find(record => record.binding.snapshotId === lesson.snapshots[index - 1].id) : undefined, question)
   }
-  if (/^(?:please )?(?:show me |what was |recall |display )?(?:the )?(?:original|initial|first|starting) (?:equation|diagram|board|step)(?: please)?$/.test(query)
-    || /^(?:அசல்|ஆரம்ப|முதல்|தொடக்க)\s+(?:சமன்பா|வரைபடம்|பலகை)/u.test(query)) {
-    const first = lesson.snapshots.find(snapshot => snapshot.objects.length)
+  if (/^(?:please )?(?:show(?: me)? |what (?:was|is) |recall |display )?(?:the )?(?:original|initial|first|starting) (?:equation|diagram|board|step)(?: please)?$/.test(query)
+    || /^(?:அசல்|ஆரம்ப|முதல்|தொடக்கச்?) (?:சமன்பாடு|சமன்பாட்டைக்?|வரைபடம்|வரைபடத்தைக்?|பலகை|பலகையைக்?)(?: காட்டு| காட்டுங்கள்| என்ன)?$/u.test(query)) {
+    const first = lesson.snapshots.find(snapshot => {
+      if (/equation|சமன்பா/u.test(query)) return snapshot.objects.some(o => o.type === 'equation')
+      if (/diagram|வரைபட/u.test(query)) return snapshot.objects.some(o => ['triangle', 'rectangle', 'ellipse', 'line', 'angle'].includes(o.type))
+      return snapshot.objects.length > 0
+    })
     return reference(records.find(record => record.binding.snapshotId === first?.id), question)
   }
   const title = normalize(lesson.title)
-  if (query === title || (containsPhrase(query, title) && /summari[sz]e|overview|சுருக்கம்/u.test(query)))
+  if ([title, 'summarize ' + title, 'summarise ' + title, 'overview of ' + title, title + ' சுருக்கம்'].includes(query))
     return reference(records[0], question)
 
-  let winner: Captured | undefined
-  let best = 0.70
-  for (const record of records) {
-    const { segment } = record
-    const fields = [segment.text, segment.translationTa ?? '', record.label]
-    for (const concept of lesson.concepts) {
-      if (concept.segmentIds.includes(segment.id)) fields.push(concept.label, ...concept.aliases)
-    }
-    const score = Math.max(...fields.map(field => matchScore(query, words, field)))
-    if (score > best) {
-      best = score
-      winner = record
+  const words = terms(query)
+  // Preserve operand order when the learner types a symbolic expression.
+  const expressionPattern = /(?:\d+(?:\.\d+)?[a-z]?|\b[a-z]\b)(?:\s*[=+−*/×÷^\-]\s*(?:\d+(?:\.\d+)?[a-z]?|\b[a-z]\b))+/giu
+  const expressions = (question.text.match(expressionPattern) ?? []).map(normalize)
+  const conceptsBySegment = new Map<string, string[]>()
+  for (const concept of lesson.concepts) {
+    for (const id of concept.segmentIds) {
+      const fields = conceptsBySegment.get(id) ?? []
+      fields.push(concept.label, ...concept.aliases)
+      conceptsBySegment.set(id, fields)
     }
   }
-  return reference(winner, question)
+  let winners: Captured[] = []
+  let best = 0
+  for (const record of records) {
+    const { segment, label } = record
+    const fields = [segment.text, label, segment.text + ' ' + label, ...(conceptsBySegment.get(segment.id) ?? [])]
+    if (segment.translationTa) fields.push(segment.translationTa, segment.translationTa + ' ' + label)
+    const score = Math.max(...fields.map(field => matchScore(query, words, expressions, field)))
+    if (score === 0) continue
+    if (score > best) {
+      best = score
+      winners = [record]
+    } else if (score === best) winners.push(record)
+  }
+  const onViewedBoard = winners.filter(record => record.binding.snapshotId === question.snapshotId)
+  const candidates = onViewedBoard.length ? onViewedBoard : winners
+  const first = candidates[0]
+  if (!first || candidates.some(record => record.binding.objectId !== first.binding.objectId)) return null
+  return reference(first, question)
 }

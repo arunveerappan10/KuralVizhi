@@ -26,7 +26,7 @@ export function useLessonVoice(language: Language) {
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null)
   const browser = window as SpeechWindow
   const Recognizer = browser.SpeechRecognition ?? browser.webkitSpeechRecognition
-  const canSpeak = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window
+  const canSpeak = Boolean(window.speechSynthesis) && typeof SpeechSynthesisUtterance === 'function'
   const tamil = language === 'ta'
 
   const stopVoice = useCallback(() => {
@@ -36,7 +36,7 @@ export function useLessonVoice(language: Language) {
       recognition.onend = null
       recognition.onerror = null
       recognition.onresult = null
-      recognition.abort()
+      try { recognition.abort() } catch { /* The speech service may have already stopped. */ }
     }
     if (utteranceRef.current) {
       utteranceRef.current.onend = null
@@ -56,28 +56,40 @@ export function useLessonVoice(language: Language) {
     stopVoice()
     setVoiceMessage('')
     if (!Recognizer) return
-    const recognition = new Recognizer()
+    let recognition: Recognition
+    try {
+      recognition = new Recognizer()
+    } catch {
+      setVoiceMessage(tamil ? 'மைக்ரோஃபோனைத் திறக்க முடியவில்லை. உங்கள் கேள்வியைத் தட்டச்சு செய்யவும்.' : 'The microphone could not start. Please type your question.')
+      return
+    }
     recognitionRef.current = recognition
     recognition.lang = tamil ? 'ta-IN' : 'en-IN'
-    recognition.interimResults = false
+    // Show words in the question field while the student is still speaking.
+    recognition.interimResults = true
     recognition.continuous = false
     recognition.onresult = (event) => {
+      if (recognitionRef.current !== recognition) return
       const text = Array.from(event.results).map((result) => result[0]?.transcript).filter(Boolean).join(' ')
       if (text) onText(text)
     }
     recognition.onerror = (event) => {
+      if (recognitionRef.current !== recognition) return
+      recognitionRef.current = null
+      setVoiceState('idle')
       if (event.error === 'aborted') return
       setVoiceMessage(event.error === 'not-allowed' || event.error === 'service-not-allowed'
         ? (tamil ? 'மைக்ரோஃபோனுக்கு அனுமதி தேவை. உங்கள் கேள்வியைத் தட்டச்சு செய்யலாம்.' : 'Microphone access was denied. You can type your question.')
         : (tamil ? 'குரலைப் பதிவு செய்ய முடியவில்லை. மீண்டும் முயலவும் அல்லது தட்டச்சு செய்யவும்.' : 'Speech input could not finish. Try again or type your question.'))
     }
     recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return
       recognitionRef.current = null
       setVoiceState('idle')
     }
     try {
-      recognition.start()
       setVoiceState('listening')
+      recognition.start()
     } catch {
       stopVoice()
       setVoiceMessage(tamil ? 'மைக்ரோஃபோனைத் திறக்க முடியவில்லை. உங்கள் கேள்வியைத் தட்டச்சு செய்யவும்.' : 'The microphone could not start. Please type your question.')
@@ -101,11 +113,13 @@ export function useLessonVoice(language: Language) {
       }
       utteranceRef.current = utterance
       const settle = () => {
+        if (utteranceRef.current !== utterance) return
         utteranceRef.current = null
         setVoiceState('idle')
       }
       utterance.onend = settle
       utterance.onerror = () => {
+        if (utteranceRef.current !== utterance) return
         settle()
         setVoiceMessage(tamil ? 'இந்தச் சாதனத்தில் குரல் ஒலிக்கவில்லை. உரையைப் படிக்கலாம்.' : 'Speech playback is unavailable on this device. You can read the text below.')
       }

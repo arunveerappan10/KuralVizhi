@@ -90,7 +90,13 @@ function rankObjects(lesson: Lesson, segment: SpeechSegment): { targets: ScoredT
   for (const [snapshot, events] of states) {
     for (const object of snapshot.objects) {
       const label = normalize(object.label)
-      const named = containsPhrase(text, label)
+      // The article "a" and pronoun "I" are also common labels on diagrams.
+      // Require naming context before treating either one as explicit evidence.
+      const ambiguousWord = label === 'a' || label === 'i'
+      const named = ambiguousWord
+        ? text === label || ['vertex', 'point', 'angle', 'variable', 'letter', 'label'].some(
+          prefix => containsPhrase(text, prefix + ' ' + label)) || containsPhrase(text, label + ' முனை')
+        : containsPhrase(text, label)
       const typeScore = type && type === object.type ? 0.22 : 0
       // "Previous step" can identify a single equation on a historical board.
       const stepScore = prior && snapshot.objects.length === 1 ? 0.67 : 0

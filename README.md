@@ -30,6 +30,10 @@ npm start
 
 Open [the application](http://localhost:3000). For development, run `npm run dev`. The local defaults are port `3000` and data directory `./data`. Set `PORT` or `DATA_DIR` in the process environment to override them. The optional names and defaults are listed in [the environment example](.env.example).
 
+### Voice input
+
+Use Chrome or Edge, and open the app at `localhost` or over HTTPS. Browsers block the microphone and speech recognition on other plain-HTTP addresses, such as `http://<server-ip>:3000`. Firefox has no speech recognition. Typed questions and explanations work in every browser.
+
 ## Three-minute demonstration
 
 | Time | Action | What to look for |
@@ -56,7 +60,7 @@ Use **Save board image** while viewing the camera or a video frame. Each lesson 
 
 ## Student Workspace
 
-Browse published lessons or search by title or subject. Each lesson has a read-only board, a navigable timeline, timestamped explanations, and a question field. Type a question or use **Use voice** to dictate, check the transcript, and submit it. Student questions are held in page memory.
+Browse published lessons or search by title or subject. Each lesson has a read-only board, a navigable timeline, timestamped explanations, and a question field. Select **Use voice** and ask aloud, or type a question. Words appear in the question field while you speak. Check the transcript and submit it. Natural spoken phrasings such as *which one is the hypotenuse*, *so why did the teacher subtract seven* or *கர்ணம் எது சொல்லுங்க* retrieve the same evidence as the suggested questions. Student questions are held in page memory.
 
 Each successful answer opens a saved board version and identifies the linked object, the source quotation, the display timestamp, and the binding’s confirmation status. For the bilingual samples, **தமிழ்** displays an authored Tamil translation and preserves access to the original English quotation. **Read aloud** is synthesized speech. **Original teacher recording** appears when an actual clip is attached. The two fictional sample lessons have scripted text and gestures.
 
@@ -135,7 +139,8 @@ The engine tests exercise gesture-based and ambiguous binding, timestamp windows
 | Check | Result |
 | --- | --- |
 | Strict TypeScript check and Vite/Express production build | Passed on Windows with Node.js 24.18.0. |
-| Automated engine and HTTP tests | All 23 passed, including key-free startup, restoration after a restart, image validation and bounded retries for transient Windows file locks. |
+| Automated engine and HTTP tests | All 28 passed, including key-free startup, restoration after a restart, image validation, bounded retries for transient Windows file locks, and natural spoken English and Tamil phrasings. |
+| Voice failure handling in Chromium 149 | Denied microphone access, network errors, stale recognition callbacks, interrupted read-aloud, missing Tamil voices and browsers without speech APIs all leave typed input working. |
 | Isolated production startup | Built a separate project copy and launched its compiled server with an empty lesson store, no `.env`, and no API credentials. The main page, JavaScript bundle, health route and both seeded lessons passed HTTP checks. |
 | Production HTTP | The application and built assets were served on port 3000. The health endpoint returned `{"status":"ok"}`. |
 | CI HTTP checks exercised locally | Both phases of the CI smoke script passed against a native production process on port 3000 with no credentials. Publishing, process restart, retrieval of the saved board and deletion all passed. |
@@ -155,6 +160,7 @@ npx playwright install chromium
 npm run test:teacher-browser
 npm run test:student-browser
 npm run test:classroom-browser
+npm run test:voice-browser
 ```
 
 ## Privacy, browser capabilities, and prototype limits

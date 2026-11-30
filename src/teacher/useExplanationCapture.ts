@@ -37,6 +37,7 @@ export function useExplanationCapture(now: () => number, language: "en" | "ta") 
   const endTime = useRef<number | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const recognizer = useRef<Recognition | null>(null);
+  const dictationDone = useRef<Promise<void> | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const generation = useRef(0);
@@ -58,6 +59,7 @@ export function useExplanationCapture(now: () => number, language: "en" | "ta") 
     if (recorder.current && recorder.current.state !== "inactive") recorder.current.stop();
     stream.current?.getTracks().forEach(track => track.stop());
     recognizer.current = null;
+    dictationDone.current = null;
     recorder.current = null;
     stream.current = null;
   }
@@ -94,16 +96,73 @@ export function useExplanationCapture(now: () => number, language: "en" | "ta") 
     setNotice("Microphone request cancelled.");
   }
 
+  async function finishDictation() {
+    const recognition = recognizer.current;
+    if (!recognition) return;
+    const done = dictationDone.current;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    try {
+      recognition.stop();
+      // stop() can deliver the final words asynchronously, before the end event.
+      if (done) await Promise.race([done, new Promise<void>(resolve => { deadline = setTimeout(resolve, 1500); })]);
+    } catch { /* The provider may already be disconnected. */ }
+    finally {
+      clearTimeout(deadline);
+      if (recognizer.current === recognition) {
+        recognition.onresult = recognition.onerror = recognition.onend = null;
+        recognizer.current = null;
+        dictationDone.current = null;
+        try { recognition.abort(); } catch { /* Already ended. */ }
+      }
+    }
+  }
+
   function stop() {
     clearTimeout(timer.current);
     endTime.current = clock.current();
-    try { recognizer.current?.stop(); } catch { /* Recognition may end before audio. */ }
+    setPhase("finishing");
     if (recorder.current && recorder.current.state !== "inactive") {
-      setPhase("finishing");
       recorder.current.stop();
     } else {
-      setPhase("idle");
+      const attempt = generation.current;
+      void finishDictation().then(() => { if (live.current && attempt === generation.current) setPhase("idle"); });
     }
+  }
+
+  function listenForTranscript(recognition: Recognition, isCurrent: () => boolean) {
+    recognizer.current = recognition;
+    recognition.lang = language === "ta" ? "ta-IN" : "en-IN";
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.onresult = event => {
+      if (!isCurrent() || recognizer.current !== recognition) return;
+      const words: string[] = [];
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) words.push(event.results[i][0].transcript.trim());
+      }
+      if (words.length) setTranscript(old => [old, ...words].filter(Boolean).join(" ").slice(0, 4000));
+    };
+    dictationDone.current = new Promise<void>(resolve => {
+      const ended = () => {
+        resolve();
+        if (recognizer.current !== recognition) return;
+        recognizer.current = null;
+        dictationDone.current = null;
+        if (isCurrent() && !canRecord) {
+          clearTimeout(timer.current);
+          endTime.current ??= clock.current();
+          setPhase("idle");
+        }
+      };
+      recognition.onend = ended;
+      recognition.onerror = () => {
+        if (isCurrent() && recognizer.current === recognition) {
+          setNotice("Live transcription is unavailable. Type the explanation before saving.");
+        }
+        ended();
+      };
+    });
+    recognition.start();
   }
 
   async function start() {
@@ -128,8 +187,8 @@ export function useExplanationCapture(now: () => number, language: "en" | "ta") 
           if (!isCurrent()) return;
           clearTimeout(timer.current);
           if (endTime.current === null) endTime.current = clock.current();
-          try { recognizer.current?.stop(); } catch { /* Dictation may have already finished. */ }
           setPhase("finishing");
+          const finalWords = finishDictation();
           const type = recording.mimeType.split(";")[0].toLowerCase();
           const clip = new Blob(pieces, { type });
           try {
@@ -141,47 +200,29 @@ export function useExplanationCapture(now: () => number, language: "en" | "ta") 
           } catch (error) {
             if (isCurrent()) setNotice(error instanceof Error ? error.message : "Audio could not be saved.");
           } finally {
+            await finalWords;
             if (isCurrent()) setPhase("idle");
           }
         };
         recorder.current = recording;
         recording.start();
       }
-      if (RecognitionApi) {
-        const recognition = new RecognitionApi();
-        recognition.lang = language === "ta" ? "ta-IN" : "en-IN";
-        recognition.continuous = true;
-        recognition.interimResults = false;
-        recognition.onresult = event => {
-          if (!isCurrent()) return;
-          const words: string[] = [];
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            if (event.results[i].isFinal) words.push(event.results[i][0].transcript.trim());
-          }
-          if (words.length) setTranscript(old => [old, ...words].filter(Boolean).join(" ").slice(0, 4000));
-        };
-        recognition.onerror = () => {
-          if (isCurrent()) setNotice("Live transcription is unavailable. Type the explanation before saving.");
-        };
-        recognition.onend = () => {
-          if (isCurrent() && !canRecord) {
-            clearTimeout(timer.current);
-            endTime.current = clock.current();
-            setPhase("idle");
-          }
-        };
-        recognizer.current = recognition;
-        try { recognition.start(); } catch {
-          if (!canRecord) throw new Error("Voice input is unavailable. Type the explanation below.");
-          setNotice("Type the transcript for this recording.");
-        }
-      } else {
-        setNotice("Audio capture is available. Type the transcript for this recording.");
-      }
       startTime.current = clock.current();
       endTime.current = null;
       setPhase("recording");
       timer.current = setTimeout(stop, 30000);
+      if (RecognitionApi) {
+        try {
+          listenForTranscript(new RecognitionApi(), isCurrent);
+        } catch {
+          recognizer.current = null;
+          dictationDone.current = null;
+          if (!canRecord) throw new Error("Voice input is unavailable. Type the explanation below.");
+          setNotice("Live transcription is unavailable. Type the explanation before saving.");
+        }
+      } else {
+        setNotice("Audio capture is available. Type the transcript for this recording.");
+      }
     } catch (error) {
       if (!isCurrent()) return;
       dispose();

@@ -248,7 +248,11 @@ function LessonReader({ lesson, language, onLanguage, onReturn }: {
           <section className="sw-panel sw-question-panel">
             <div className="sw-question-heading"><span className="sw-ask-icon"><MessageCircle size={20} /></span><h2>{tamil ? 'பாடம் குறித்த கேள்வி' : 'Ask about this lesson'}</h2></div>
             <form className="sw-question-form" onSubmit={submitForm}>
-              <textarea rows={2} maxLength={600} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder={tamil ? 'உங்கள் கேள்வியை எழுதுங்கள்…' : 'Type your question…'} aria-label={tamil ? 'உங்கள் கேள்வி' : 'Your question'} onKeyDown={(event) => {
+              <textarea rows={2} maxLength={600} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder={voice.voiceState === 'listening'
+                ? (tamil ? 'கேட்கிறது… உங்கள் கேள்வியைப் பேசுங்கள்' : 'Listening… ask your question aloud')
+                : voice.canListen
+                  ? (tamil ? 'உங்கள் கேள்வியைப் பேசுங்கள் அல்லது எழுதுங்கள்…' : 'Ask aloud with Use voice, or type your question…')
+                  : (tamil ? 'உங்கள் கேள்வியை எழுதுங்கள்…' : 'Type your question…')} aria-label={tamil ? 'உங்கள் கேள்வி' : 'Your question'} onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault()
                   submitQuestion(question)
