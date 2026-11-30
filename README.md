@@ -2,6 +2,8 @@
 
 **Hear the Knowledge. See the Meaning.**
 
+**Live demo: [kuralvizhi-ai.vercel.app](https://kuralvizhi-ai.vercel.app)**. Open [Right-Angled Triangles](https://kuralvizhi-ai.vercel.app/#/student/demo-geometry) in Chrome or Edge, select **Use voice**, and ask *which one is the hypotenuse* or *கர்ணம் எது*. The two demo lessons are always available. Lessons created in Teacher Studio on the hosted copy are temporary ([details](#deploy-on-vercel)).
+
 When a teacher says “Move this number to the other side,” a transcript loses the identity of *this number*. KuralVizhi saves the spoken words, the teacher’s gesture, the selected object, and the board at that moment. A student can return to the highlighted **7** in **3x + 7 = 22** after the board has been erased.
 
 KuralVizhi is a local-first hackathon prototype with a teacher studio, a student lesson library, and two fictional English–Tamil demonstration lessons. Its binding and question-retrieval engines use deterministic rules and run without API keys.
