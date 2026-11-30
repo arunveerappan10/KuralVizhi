@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build && esbuild server/start.ts --bundle --platform=node --target=node22 --packages=external --format=esm --outfile=dist-server/start.js",
     "start": "node dist-server/start.js",
+    "build:vercel": "npm run typecheck && vite build && node scripts/build-vercel.mjs",
     "test": "tsx --test tests/*.test.ts",
     "test:teacher-browser": "node tests/teacher-browser.mjs",
     "test:student-browser": "node tests/student-browser.mjs",

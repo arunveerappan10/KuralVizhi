@@ -34,6 +34,22 @@ Open [the application](http://localhost:3000). For development, run `npm run dev
 
 Use Chrome or Edge, and open the app at `localhost` or over HTTPS. Browsers block the microphone and speech recognition on other plain-HTTP addresses, such as `http://<server-ip>:3000`. Firefox has no speech recognition. Typed questions and explanations work in every browser.
 
+## Deploy on Vercel
+
+Vercel serves the app over HTTPS, so voice input works for anyone who opens the link in Chrome or Edge.
+
+1. Open [vercel.com/new](https://vercel.com/new) and import this GitHub repository.
+2. Keep the detected settings. [vercel.json](vercel.json) sets the install and build commands. `npm run build:vercel` writes the static site and a bundled API function to `.vercel/output`.
+3. Select **Deploy**, then open the `.vercel.app` address and check `/api/health`.
+
+From a terminal, `npx vercel` creates a preview deployment and `npx vercel --prod` deploys to production.
+
+On Vercel, the API runs as a serverless function ([server/vercel.ts](server/vercel.ts)) and saves lessons under `/tmp`:
+
+- The two demonstration lessons are built in and always available.
+- Lessons created in Teacher Studio last only while a function instance stays warm. They can disappear after a quiet period or a redeployment. Use Docker Compose with its named volume for lasting storage.
+- Vercel limits each request to 4.5 MB, so a lesson with many audio clips or photos may fail to save.
+
 ## Three-minute demonstration
 
 | Time | Action | What to look for |
